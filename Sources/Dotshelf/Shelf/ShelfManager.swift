@@ -100,6 +100,7 @@ final class ShelfManager {
     func accentChanged() {
         controllers.values.forEach { $0.view.accentChanged() }
         NotchManager.shared.accentChanged()
+        Updates.accentChanged()
     }
 
     func closeAll() {

@@ -95,7 +95,7 @@ final class StatusItemController: NSObject, NSWindowDelegate, NSMenuDelegate {
         }
         entries.append(.separator())
         entries.append(ActionItem("Settings…", symbol: "gearshape", key: ",") { AppDelegate.shared?.showSettings() })
-        entries.append(ActionItem("Check for Updates…", symbol: "arrow.down.circle") { AppDelegate.shared?.checkForUpdates() })
+        entries.append(ActionItem(Updates.waitingVersion.map { "Update to \($0)…" } ?? "Check for Updates…", symbol: "arrow.down.circle") { AppDelegate.shared?.checkForUpdates() })
         entries.append(.separator())
         entries.append(ActionItem("Quit \(App.name)", key: "q") { NSApp.terminate(nil) })
         return entries

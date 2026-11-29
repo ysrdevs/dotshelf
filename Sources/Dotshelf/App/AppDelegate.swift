@@ -19,6 +19,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         DragWatcher.shared.start()
         NotchManager.shared.start()
         ScreenshotWatcher.shared.update()
+        Updates.start()
         registerHotKeys()
         ShelfManager.shared.restore()
         if !pendingFiles.isEmpty {
