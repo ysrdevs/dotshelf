@@ -57,6 +57,10 @@ enum DebugTools {
 
     private static func captureDemo(to path: String) {
         let name = App.environment["DOTSHELF_DEMO"] ?? "pile"
+        if name.hasPrefix("notch") || name.hasPrefix("tab") {
+            captureNotch(name, to: path)
+            return
+        }
         let shelf = ShelfStore.shared.open(items: demoShelf(name).items)
         if demoShelf(name).expanded { ShelfStore.shared.setExpanded(true, shelf.id) }
         if demoShelf(name).pinned { ShelfStore.shared.setPinned(true, shelf.id) }
@@ -72,6 +76,34 @@ enum DebugTools {
             controller.view.layoutSubtreeIfNeeded()
             let plain = App.environment["DOTSHELF_BACKDROP"] == "none"
             let ok = Capture.write(controller.view, to: path, backdrop: plain ? nil : .desk)
+            print(ok ? "CAPTURE \(path)" : "CAPTURE FAILED")
+            exit(ok ? 0 : 1)
+        }
+    }
+
+    /// The tray at the top of a screen, on a made-up screen far from the real ones. "notch-…" is a MacBook's
+    /// notch, "tab-…" the tab of a screen without one; then rest, held, lip, open, empty or hover.
+    private static func captureNotch(_ name: String, to path: String) {
+        let real = name.hasPrefix("notch")
+        let what = name.split(separator: "-").dropFirst().joined(separator: "-")
+        let screen = CGRect(x: -30_000, y: -30_000, width: 1512, height: 982)
+        let place = NotchPlace(top: CGPoint(x: screen.midX, y: screen.maxY), width: real ? 190 : NotchPlace.tabWidth, clear: real ? 32 : 0, isReal: real, screen: screen)
+        if !["rest", "empty", "hover", "lip-empty"].contains(what) {
+            ShelfStore.shared.add(Array(Demo.items().prefix(what == "open-many" ? 9 : 3)), to: ShelfStore.shared.notch.id)
+        }
+        let controller = NotchController(place: place)
+        switch what {
+        case "lip", "lip-empty": controller.debugShow(.lip, armed: true)
+        case "open", "open-many", "empty": controller.debugShow(.open, armed: false)
+        case "hover":
+            controller.debugShow(.open, armed: true)
+            controller.view.debugHover(true)
+        default: controller.debugShow(.rest, armed: false)
+        }
+        let wait = Double(App.environment["DOTSHELF_CAPTURE_DELAY"] ?? "") ?? 1.2
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait) {
+            controller.debugView.layoutSubtreeIfNeeded()
+            let ok = Capture.writeTray(controller.debugView, place: place, to: path)
             print(ok ? "CAPTURE \(path)" : "CAPTURE FAILED")
             exit(ok ? 0 : 1)
         }
@@ -123,6 +155,44 @@ enum Capture {
         }
         let rep = NSBitmapImageRep(cgImage: result)
         rep.size = CGSize(width: CGFloat(result.width) / scale, height: CGFloat(result.height) / scale)
+        guard let data = rep.representation(using: .png, properties: [:]) else { return false }
+        return (try? data.write(to: URL(fileURLWithPath: path))) != nil
+    }
+
+    /// The tray as it sits at the top of a screen: a strip of made-up desktop with a menu bar, the notch cut
+    /// out of it when there is one, and the tray's own picture hung from the top edge.
+    static func writeTray(_ view: NSView, place: NotchPlace, to path: String, size: CGSize = CGSize(width: 760, height: 300)) -> Bool {
+        guard let image = image(of: view) else { return false }
+        let scale = Look.fixedScale ?? 2
+        let bar: CGFloat = place.isReal ? place.clear : 25
+        guard let composed = Dots.bitmap(size: size, scale: scale, { context in
+            Capture.draw(.desk, in: context, size: size)
+            context.setFillColor(RGB.white.cg(0.16))
+            context.fill(CGRect(x: 0, y: 0, width: size.width, height: bar))
+            // A few made-up menu titles and status marks, so it reads as a menu bar.
+            context.setFillColor(RGB.white.cg(0.75))
+            for (index, width) in [14.0, 46, 28, 30, 34, 44].enumerated() {
+                let x = 18 + [0.0, 30, 92, 136, 182, 232][index]
+                context.addPath(CGPath(roundedRect: CGRect(x: x, y: bar / 2 - 3.5, width: width, height: 7), cornerWidth: 3.5, cornerHeight: 3.5, transform: nil))
+            }
+            for index in 0..<5 {
+                context.addEllipse(in: CGRect(x: size.width - 30 - CGFloat(index) * 26, y: bar / 2 - 6, width: 12, height: 12))
+            }
+            context.fillPath()
+            if place.isReal {
+                context.setFillColor(NSColor.black.cgColor)
+                context.addPath(NotchGeometry.outline(width: place.width, height: place.clear, centre: size.width / 2))
+                context.fillPath()
+            }
+            let rect = CGRect(x: size.width / 2 - view.bounds.width / 2, y: 0, width: view.bounds.width, height: view.bounds.height)
+            context.saveGState()
+            context.translateBy(x: rect.minX, y: rect.maxY)
+            context.scaleBy(x: 1, y: -1)
+            context.draw(image, in: CGRect(origin: .zero, size: rect.size))
+            context.restoreGState()
+        }) else { return false }
+        let rep = NSBitmapImageRep(cgImage: composed)
+        rep.size = size
         guard let data = rep.representation(using: .png, properties: [:]) else { return false }
         return (try? data.write(to: URL(fileURLWithPath: path))) != nil
     }

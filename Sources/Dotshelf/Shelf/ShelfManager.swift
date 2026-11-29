@@ -43,6 +43,11 @@ final class ShelfManager {
         return point
     }
 
+    /// Takes charge of a shelf whose window was made elsewhere: the checks and the pictures do this.
+    func adopt(_ controller: ShelfController) {
+        controllers[controller.shelfID] = controller
+    }
+
     func close(_ id: UUID, animated: Bool = true) {
         guard let controller = controllers.removeValue(forKey: id) else { return }
         store.close(id)
@@ -90,6 +95,7 @@ final class ShelfManager {
 
     func accentChanged() {
         controllers.values.forEach { $0.view.accentChanged() }
+        NotchManager.shared.accentChanged()
     }
 
     func closeAll() {

@@ -19,17 +19,18 @@ enum ShelfDrag {
 final class ShelfPanel: NSPanel {
     weak var controller: ShelfController?
 
-    init(size: CGSize) {
+    init(size: CGSize, style: ShelfView.Style = .floating) {
         super.init(contentRect: CGRect(origin: .zero, size: size), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
         isFloatingPanel = true
-        level = .floating
-        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
+        // The tray in the notch sits over the menu bar and stays put when Spaces change.
+        level = style == .notch ? NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1) : .floating
+        collectionBehavior = style == .notch ? [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle] : [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
         isOpaque = false
         backgroundColor = .clear
-        hasShadow = true
+        hasShadow = style == .floating
         hidesOnDeactivate = false
         becomesKeyOnlyIfNeeded = false
-        isMovableByWindowBackground = true
+        isMovableByWindowBackground = style == .floating
         isReleasedWhenClosed = false
         animationBehavior = .none
         appearance = NSAppearance(named: .darkAqua)
@@ -37,6 +38,9 @@ final class ShelfPanel: NSPanel {
 
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
+
+    // A window over the menu bar must be allowed to stay there.
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         if controller?.handleKey(event) == true { return true }
@@ -79,7 +83,7 @@ final class ActionItem: NSMenuItem {
 
 /// One open shelf: its window, and everything that can be done to it.
 @MainActor
-final class ShelfController: NSObject, ShelfHost, NSDraggingSource, NSWindowDelegate, QLPreviewPanelDataSource, QLPreviewPanelDelegate {
+class ShelfController: NSObject, ShelfHost, NSDraggingSource, NSWindowDelegate, QLPreviewPanelDataSource, QLPreviewPanelDelegate {
     let shelfID: UUID
     let panel: ShelfPanel
     let view: ShelfView
@@ -87,25 +91,25 @@ final class ShelfController: NSObject, ShelfHost, NSDraggingSource, NSWindowDele
     /// True for a shelf asked for mid-drag that nothing has been dropped on yet: it goes away by itself if
     /// the drag ends somewhere else.
     var waitingForDrop = false
-    private var closing = false
+    private(set) var closing = false
     private var previewItems: [ShelfItem] = []
     private var previewFiles: [URL] = []
     private var observer: NSObjectProtocol?
 
     var shelf: Shelf { store.shelf(shelfID) ?? Shelf() }
 
-    init(shelf: Shelf) {
+    init(shelf: Shelf, style: ShelfView.Style = .floating) {
         shelfID = shelf.id
         let size = ShelfView.size(for: shelf)
-        panel = ShelfPanel(size: size)
-        view = ShelfView(frame: CGRect(origin: .zero, size: size))
+        panel = ShelfPanel(size: size, style: style)
+        view = ShelfView(frame: CGRect(origin: .zero, size: size), style: style)
         super.init()
         panel.controller = self
         panel.delegate = self
-        panel.contentView = view
+        if style == .floating { panel.contentView = view }
         view.controller = self
         view.render(shelf)
-        observer = NotificationCenter.default.addObserver(forName: .shelfChanged, object: nil, queue: .main) { [weak self] note in
+        observer = NotificationCenter.default.addObserver(forName: .shelfChanged, object: nil, queue: nil) { [weak self] note in
             MainActor.assumeIsolated {
                 guard let self, note.object as? UUID == self.shelfID else { return }
                 self.refresh()
@@ -172,6 +176,7 @@ final class ShelfController: NSObject, ShelfHost, NSDraggingSource, NSWindowDele
     /// Shows the shelf as the store has it now, growing or shrinking the window about the middle of its top.
     func refresh() {
         guard !closing else { return }
+        guard view.style == .floating else { view.render(shelf); return }
         let shelf = shelf
         view.render(shelf)
         let size = ShelfView.size(for: shelf)
@@ -299,8 +304,8 @@ final class ShelfController: NSObject, ShelfHost, NSDraggingSource, NSWindowDele
         }
     }
 
-    func paste() {
-        if !take(.general) { view.flash("NOTHING") }
+    func paste(from pasteboard: NSPasteboard = .general) {
+        if !take(pasteboard) { view.flash("NOTHING") }
     }
 
     // MARK: Dragging out
@@ -341,6 +346,7 @@ final class ShelfController: NSObject, ShelfHost, NSDraggingSource, NSWindowDele
             return
         }
         ShelfDrag.current = .init(shelf: shelfID, items: taken)
+        NotificationCenter.default.post(name: .dragBegan, object: self)
         let session = source.beginDraggingSession(with: dragging, event: event, source: self)
         session.animatesToStartingPositionsOnCancelOrFail = true
         session.draggingFormation = taken.count > 1 ? .pile : .none
@@ -352,13 +358,19 @@ final class ShelfController: NSObject, ShelfHost, NSDraggingSource, NSWindowDele
     }
 
     nonisolated func draggingSession(_ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
-        MainActor.assumeIsolated {
+        MainActor.assumeIsolated { finishDrag(operation: operation, shiftHeld: NSEvent.modifierFlags.contains(.shift)) }
+    }
+
+    /// What happens to the dragged items once they have been let go somewhere.
+    func finishDrag(operation: NSDragOperation, shiftHeld: Bool) {
+        do {
             guard let drag = ShelfDrag.current, drag.shelf == shelfID else { return }
             ShelfDrag.current = nil
+            NotificationCenter.default.post(name: .dragEnded, object: self)
             guard !operation.isEmpty else { return }
             let shelf = shelf
             // Shift at the moment of letting go keeps everything where it is, this once.
-            let keep = shelf.pinned || Preferences.shared.keepAfterDragOut || NSEvent.modifierFlags.contains(.shift)
+            let keep = shelf.pinned || Preferences.shared.keepAfterDragOut || shiftHeld
             if keep, drag.takenBy == nil {
                 // A file the Finder moved is followed to its new place by its bookmark; one that is gone goes.
                 store.dropMissing(shelfID)
@@ -366,10 +378,18 @@ final class ShelfController: NSObject, ShelfHost, NSDraggingSource, NSWindowDele
                 return
             }
             store.remove(Set(drag.items.map(\.id)), from: shelfID)
-            if self.shelf.isEmpty, !self.shelf.pinned, Preferences.shared.closeWhenEmpty {
-                ShelfManager.shared.close(shelfID)
-            }
+            if self.shelf.isEmpty { emptiedByDragOut() }
         }
+    }
+
+    nonisolated func draggingSession(_ session: NSDraggingSession, movedTo screenPoint: NSPoint) {
+        // Mouse movement in this app's own drags is not seen by the watcher of other apps' drags.
+        MainActor.assumeIsolated { NotchManager.shared.dragMoved(to: screenPoint) }
+    }
+
+    /// The last item was dragged away.
+    func emptiedByDragOut() {
+        if !shelf.pinned, Preferences.shared.closeWhenEmpty { ShelfManager.shared.close(shelfID) }
     }
 
     // MARK: Things done to items
@@ -397,19 +417,19 @@ final class ShelfController: NSObject, ShelfHost, NSDraggingSource, NSWindowDele
         if !urls.isEmpty { NSWorkspace.shared.activateFileViewerSelecting(urls) }
     }
 
-    func copy(_ items: [ShelfItem]) {
+    func copy(_ items: [ShelfItem], to pasteboard: NSPasteboard = .general) {
         let writers = items.compactMap(Self.writer)
         guard !writers.isEmpty else { return }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.writeObjects(writers)
+        pasteboard.clearContents()
+        pasteboard.writeObjects(writers)
         view.flash("COPIED")
     }
 
-    func copyPaths(_ items: [ShelfItem]) {
-        let lines = items.compactMap { $0.fileURL?.path ?? $0.linkURL?.absoluteString }
+    func copyPaths(_ items: [ShelfItem], to pasteboard: NSPasteboard = .general) {
+        let lines = items.compactMap { $0.fileURL?.path ?? $0.linkURL?.absoluteString ?? ($0.kind == .text ? $0.text : nil) }
         guard !lines.isEmpty else { return }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(lines.joined(separator: "\n"), forType: .string)
+        pasteboard.clearContents()
+        pasteboard.setString(lines.joined(separator: "\n"), forType: .string)
         view.flash("COPIED")
     }
 
@@ -427,7 +447,7 @@ final class ShelfController: NSObject, ShelfHost, NSDraggingSource, NSWindowDele
         guard item.kind == .file, let url = item.fileURL, name != url.lastPathComponent else { return }
         let target = url.deletingLastPathComponent().appendingPathComponent(name)
         guard !FileManager.default.fileExists(atPath: target.path) else {
-            view.flash("NAME TAKEN")
+            view.flash("TAKEN")
             return
         }
         do {

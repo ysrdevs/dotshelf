@@ -36,7 +36,13 @@ final class SizeMeter {
 /// A shelf as it is drawn: a dark card with a small dot display, a field of dots holding the items, and a
 /// line of words under it. The whole card takes drops.
 final class ShelfView: NSView {
+    /// A card that floats, or the bare inside of the tray in the notch.
+    enum Style { case floating, notch }
+
     weak var controller: ShelfController?
+    let style: Style
+    /// Room left clear at the top, for the notch itself.
+    var topInset: CGFloat = 0 { didSet { needsLayout = true } }
 
     static let compactWidth: CGFloat = 228
     static let headerHeight: CGFloat = 40
@@ -44,6 +50,13 @@ final class ShelfView: NSView {
     static let compactCaption: CGFloat = 56
     static let expandedCaption: CGFloat = 38
     static let visibleRows = 3
+    static let notchHeader: CGFloat = 34
+    static let notchField = CGSize(width: GridView.width(columns: 4), height: GridView.padding * 2 + TileView.size.height)
+
+    /// The size of the open tray in a notch that is `notch` tall.
+    static func traySize(notch: CGFloat) -> CGSize {
+        CGSize(width: notchField.width + Look.inset * 2, height: notch + notchHeader + notchField.height + Look.inset)
+    }
 
     private let card = CAGradientLayer()
     private let edge = CAGradientLayer()
@@ -56,7 +69,7 @@ final class ShelfView: NSView {
     let field = DotField()
     let pile = PileView()
     let grid = GridView()
-    private let scroll = NSScrollView()
+    private let scroll = StripScrollView()
     private let title = NSTextField(labelWithString: "")
     private let subtitle = NSTextField(labelWithString: "")
 
@@ -65,12 +78,19 @@ final class ShelfView: NSView {
     private var flashToken = 0
     private var dragInside = false
 
-    override init(frame: CGRect) {
+    init(frame: CGRect, style: Style = .floating) {
+        self.style = style
         super.init(frame: frame)
         wantsLayer = true
-        layer?.cornerRadius = Look.cardRadius
-        layer?.cornerCurve = .continuous
-        layer?.masksToBounds = true
+        if style == .floating {
+            layer?.cornerRadius = Look.cardRadius
+            layer?.cornerCurve = .continuous
+            layer?.masksToBounds = true
+        } else {
+            card.isHidden = true
+            edge.isHidden = true
+            grid.isStrip = true
+        }
         card.colors = [Look.cardTop.cg(), Look.card.cg()]
         layer?.addSublayer(card)
         // A hairline round the card, brighter at the top, as light falls on an edge.
@@ -98,7 +118,9 @@ final class ShelfView: NSView {
         addSubview(field)
         field.addSubview(pile)
         scroll.drawsBackground = false
-        scroll.hasVerticalScroller = true
+        scroll.hasVerticalScroller = style == .floating
+        scroll.sideways = style == .notch
+        scroll.horizontalScrollElasticity = style == .notch ? .allowed : .none
         scroll.scrollerStyle = .overlay
         scroll.autohidesScrollers = true
         scroll.verticalScrollElasticity = .allowed
@@ -112,7 +134,7 @@ final class ShelfView: NSView {
         title.lineBreakMode = .byTruncatingMiddle
         subtitle.font = Look.font(11)
         subtitle.textColor = Look.secondary.ns()
-        subtitle.alignment = .center
+        subtitle.alignment = style == .notch ? .left : .center
         subtitle.lineBreakMode = .byTruncatingTail
         addSubview(title)
         addSubview(subtitle)
@@ -150,11 +172,12 @@ final class ShelfView: NSView {
 
     func render(_ shelf: Shelf) {
         self.shelf = shelf
-        let expanded = shelf.expanded && !shelf.isEmpty
+        let expanded = (shelf.expanded || style == .notch) && !shelf.isEmpty
         pile.host = controller
         grid.host = controller
-        pile.isHidden = expanded
+        pile.isHidden = expanded || style == .notch
         scroll.isHidden = !expanded
+        for button in [closeButton, pinButton, expandButton] where style == .notch { button.isHidden = true }
         if expanded { grid.show(shelf.items) } else { pile.show(shelf.items) }
         field.showsGlyph = shelf.isEmpty
         pinButton.isOn = shelf.pinned
@@ -162,7 +185,7 @@ final class ShelfView: NSView {
         pinButton.toolTip = shelf.pinned ? "Items stay on this shelf when they are dragged out" : "Keep items on this shelf when they are dragged out"
         expandButton.symbol = expanded ? "square.stack.fill" : "square.grid.2x2.fill"
         expandButton.toolTip = expanded ? "Show as a pile" : "Show every item"
-        expandButton.isHidden = shelf.isEmpty
+        expandButton.isHidden = shelf.isEmpty || style == .notch
         updateWords()
         needsLayout = true
     }
@@ -179,14 +202,15 @@ final class ShelfView: NSView {
         if now() >= flashUntil { display.set(restingWords) }
         let items = shelf.items
         if items.isEmpty {
-            title.stringValue = "Drop here"
-            subtitle.stringValue = "Files, pictures, text, links"
+            title.stringValue = style == .notch ? "" : "Drop here"
+            subtitle.stringValue = style == .notch ? "Drop here to hold" : "Files, pictures, text, links"
             return
         }
         let total = SizeMeter.shared.total(items) { [weak self] in self?.updateWords() }
         let size = total.complete ? Words.size(total.bytes) : "…"
-        let selected = shelf.expanded ? grid.selection.count : 0
-        if shelf.expanded {
+        let showsAll = shelf.expanded || style == .notch
+        let selected = showsAll ? grid.selection.count : 0
+        if showsAll {
             title.stringValue = ""
             subtitle.stringValue = selected > 0 ? "\(selected) of \(items.count) selected" : "\(Words.items(items.count)) · \(size)"
         } else if items.count == 1 {
@@ -237,8 +261,12 @@ final class ShelfView: NSView {
     override func layout() {
         super.layout()
         let scale = dotScale
-        let expanded = shelf.expanded && !shelf.isEmpty
         let inset = Look.inset
+        if style == .notch {
+            layoutTray(scale: scale)
+            return
+        }
+        let expanded = shelf.expanded && !shelf.isEmpty
         withoutAnimation {
             card.frame = bounds
             edge.frame = bounds
@@ -271,6 +299,30 @@ final class ShelfView: NSView {
         } else {
             title.frame = CGRect(x: inset + 2, y: below + 11, width: bounds.width - inset * 2 - 4, height: 17)
             subtitle.frame = CGRect(x: inset + 2, y: below + 29, width: bounds.width - inset * 2 - 4, height: 15)
+        }
+        updateWords()
+    }
+
+    /// The tray in the notch: a line of words and the display under the notch, then one row of items.
+    private func layoutTray(scale: CGFloat) {
+        let inset = Look.inset
+        let header = CGRect(x: 0, y: topInset, width: bounds.width, height: Self.notchHeader)
+        withoutAnimation {
+            display.contentsScale = scale
+            display.columns = 53
+            let size = display.size
+            display.frame = CGRect(x: ((bounds.width - size.width) / 2).rounded(), y: (header.midY - size.height / 2).rounded(), width: size.width, height: size.height)
+            display.redraw()
+        }
+        menuButton.frame = CGRect(x: bounds.width - inset - 22, y: header.midY - 10, width: 20, height: 20)
+        title.frame = .zero
+        let side = (bounds.width - display.size.width) / 2 - inset - 14
+        subtitle.frame = CGRect(x: inset + 4, y: header.midY - 8, width: max(side, 0), height: 15)
+        field.frame = CGRect(x: inset, y: header.maxY, width: bounds.width - inset * 2, height: Self.notchField.height)
+        pile.frame = field.bounds
+        if scroll.frame != field.bounds {
+            scroll.frame = field.bounds
+            grid.refit()
         }
         updateWords()
     }

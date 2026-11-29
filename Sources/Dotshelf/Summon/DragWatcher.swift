@@ -21,7 +21,14 @@ final class DragWatcher {
     private(set) var dragging = false
     private var summoned = false
     private var lastLook: TimeInterval = 0
-    private let pasteboard = NSPasteboard(name: .drag)
+    private let pasteboard: NSPasteboard
+    /// What a shake or a held key asks for. The checks put their own in.
+    var summon: (CGPoint) -> Void = { ShelfManager.shared.newShelf(at: $0, waitingForDrop: true) }
+    var frontApp: () -> String? = { NSWorkspace.shared.frontmostApplication?.bundleIdentifier }
+
+    init(pasteboard: NSPasteboard = NSPasteboard(name: .drag)) {
+        self.pasteboard = pasteboard
+    }
 
     /// Debug: DOTSHELF_SUMMON=off leaves the watcher out, so a test run never reacts to the real pointer.
     static let disabled = App.environment["DOTSHELF_SUMMON"] == "off"
@@ -32,7 +39,7 @@ final class DragWatcher {
             MainActor.assumeIsolated { self?.mouseDown() }
         }
         let moved = NSEvent.addGlobalMonitorForEvents(matching: .leftMouseDragged) { [weak self] event in
-            MainActor.assumeIsolated { self?.mouseDragged(event) }
+            MainActor.assumeIsolated { self?.mouseDragged(to: NSEvent.mouseLocation, at: event.timestamp, flags: event.modifierFlags) }
         }
         let up = NSEvent.addGlobalMonitorForEvents(matching: .leftMouseUp) { [weak self] _ in
             MainActor.assumeIsolated { self?.mouseUp() }
@@ -45,7 +52,7 @@ final class DragWatcher {
         monitors = []
     }
 
-    private func mouseDown() {
+    func mouseDown() {
         countAtMouseDown = pasteboard.changeCount
         dragging = false
         summoned = false
@@ -54,24 +61,23 @@ final class DragWatcher {
         detector.sensitivity = Preferences.shared.shakeSensitivity
     }
 
-    private func mouseDragged(_ event: NSEvent) {
-        let time = event.timestamp
+    func mouseDragged(to point: CGPoint, at time: TimeInterval, flags: NSEvent.ModifierFlags) {
         if !dragging, time - lastLook > 0.06 {
             lastLook = time
             lookForDrag()
         }
+        if dragging { NotchManager.shared.dragMoved(to: point) }
         guard !summoned else { return }
         let preferences = Preferences.shared
-        let point = NSEvent.mouseLocation
         var wanted = false
         if preferences.shake, detector.feed(x: point.x, y: point.y, at: time) { wanted = true }
-        if preferences.holdKey, dragging, event.modifierFlags.contains(preferences.summonKey.flag) { wanted = true }
+        if preferences.holdKey, dragging, flags.contains(preferences.summonKey.flag) { wanted = true }
         guard wanted else { return }
         // A shake can come before the look above has seen the drag.
         if !dragging { lookForDrag() }
         guard dragging, !isExcluded else { return }
         summoned = true
-        ShelfManager.shared.newShelf(at: point, waitingForDrop: true)
+        summon(point)
     }
 
     private func lookForDrag() {
@@ -80,7 +86,7 @@ final class DragWatcher {
         NotificationCenter.default.post(name: .dragBegan, object: nil)
     }
 
-    private func mouseUp() {
+    func mouseUp() {
         guard dragging else { return }
         dragging = false
         NotificationCenter.default.post(name: .dragEnded, object: nil)
@@ -89,7 +95,7 @@ final class DragWatcher {
 
     /// True when the app in front is one the user said to leave alone.
     private var isExcluded: Bool {
-        guard let id = NSWorkspace.shared.frontmostApplication?.bundleIdentifier else { return false }
+        guard let id = frontApp() else { return false }
         return Preferences.shared.excludedApps.contains(id)
     }
 }

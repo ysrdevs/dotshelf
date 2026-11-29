@@ -7,6 +7,10 @@ struct ShakeDetector {
     /// 0 needs a hard shake, 1 a slight one.
     var sensitivity: Double = 0.5
 
+    init(sensitivity: Double = 0.5) {
+        self.sensitivity = sensitivity
+    }
+
     /// How far the pointer must travel each way, in points.
     var stroke: Double { 100 - 70 * min(max(sensitivity, 0), 1) }
     /// Turns needed, and the time they must fall within.

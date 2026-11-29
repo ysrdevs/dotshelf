@@ -162,6 +162,9 @@ final class GridView: NSView {
     static let padding: CGFloat = 8
     static let gap: CGFloat = 4
 
+    /// True for the tray in the notch: one row that scrolls sideways instead of rows that scroll down.
+    var isStrip = false { didSet { needsLayout = true } }
+
     private(set) var items: [ShelfItem] = []
     private var tiles: [UUID: TileView] = [:]
     private(set) var selection = Set<UUID>() { didSet { applySelection(); if selection != oldValue { host?.selectionChanged() } } }
@@ -187,8 +190,18 @@ final class GridView: NSView {
         return padding * 2 + CGFloat(rows) * TileView.size.height + CGFloat(rows - 1) * gap
     }
 
-    static var width: CGFloat {
-        padding * 2 + CGFloat(columns) * TileView.size.width + CGFloat(columns - 1) * gap
+    static var width: CGFloat { width(columns: columns) }
+
+    static func width(columns: Int) -> CGFloat {
+        padding * 2 + CGFloat(columns) * TileView.size.width + CGFloat(max(columns - 1, 0)) * gap
+    }
+
+    private var columnCount: Int { isStrip ? max(items.count, 1) : Self.columns }
+
+    /// The tray changed size: the row is centred in the new width.
+    func refit() {
+        guard isStrip else { return }
+        show(items)
     }
 
     func show(_ items: [ShelfItem]) {
@@ -212,7 +225,13 @@ final class GridView: NSView {
             }
         }
         selection = selection.intersection(ids)
-        setFrameSize(CGSize(width: Self.width, height: Self.height(for: items.count)))
+        if isStrip {
+            // A row shorter than the tray sits in its middle.
+            let visible = enclosingScrollView?.contentSize.width ?? 0
+            setFrameSize(CGSize(width: max(Self.width(columns: columnCount), visible), height: Self.padding * 2 + TileView.size.height))
+        } else {
+            setFrameSize(CGSize(width: Self.width, height: Self.height(for: items.count)))
+        }
         needsLayout = true
     }
 
@@ -224,8 +243,9 @@ final class GridView: NSView {
     }
 
     private func frame(at index: Int) -> CGRect {
-        let column = index % Self.columns, row = index / Self.columns
-        return CGRect(x: Self.padding + CGFloat(column) * (TileView.size.width + Self.gap), y: Self.padding + CGFloat(row) * (TileView.size.height + Self.gap), width: TileView.size.width, height: TileView.size.height)
+        let column = index % columnCount, row = index / columnCount
+        let lead = isStrip ? max((bounds.width - Self.width(columns: columnCount)) / 2, 0) : 0
+        return CGRect(x: lead + Self.padding + CGFloat(column) * (TileView.size.width + Self.gap), y: Self.padding + CGFloat(row) * (TileView.size.height + Self.gap), width: TileView.size.width, height: TileView.size.height)
     }
 
     private func applySelection() {
@@ -304,11 +324,60 @@ final class GridView: NSView {
     func moveSelection(dx: Int, dy: Int, extend: Bool) {
         guard !items.isEmpty else { return }
         let current = items.lastIndex { selection.contains($0.id) && (anchor == nil || $0.id == anchor) } ?? items.firstIndex { selection.contains($0.id) }
-        var index = current.map { $0 + dx + dy * Self.columns } ?? 0
+        var index = current.map { $0 + dx + dy * columnCount } ?? 0
         index = min(max(index, 0), items.count - 1)
         let id = items[index].id
         selection = extend ? selection.union([id]) : [id]
         anchor = id
         if let tile = tiles[id] { scrollToVisible(tile.frame) }
+    }
+}
+
+/// A scroll view for the tray's single row: an ordinary mouse wheel, which only turns up and down, moves it
+/// sideways.
+final class StripScrollView: NSScrollView {
+    var sideways = false { didSet { watchScrolling() } }
+    private let fade = CAGradientLayer()
+    private var watching = false
+
+    /// Items that run off an end of the row fade out there, which is how it shows there are more.
+    private func watchScrolling() {
+        guard sideways, !watching else { return }
+        watching = true
+        wantsLayer = true
+        fade.startPoint = CGPoint(x: 0, y: 0.5)
+        fade.endPoint = CGPoint(x: 1, y: 0.5)
+        fade.actions = ["colors": NSNull(), "locations": NSNull(), "bounds": NSNull(), "position": NSNull()]
+        layer?.mask = fade
+        contentView.postsBoundsChangedNotifications = true
+        NotificationCenter.default.addObserver(self, selector: #selector(updateFade), name: NSView.boundsDidChangeNotification, object: contentView)
+    }
+
+    override func layout() {
+        super.layout()
+        updateFade()
+    }
+
+    @objc func updateFade() {
+        guard sideways, bounds.width > 0 else { return }
+        let width = documentView?.frame.width ?? 0
+        let offset = contentView.bounds.origin.x
+        let reach = 34 / bounds.width
+        let left: CGFloat = offset > 1 ? 0 : 1
+        let right: CGFloat = offset < width - contentSize.width - 1 ? 0 : 1
+        fade.frame = bounds
+        fade.colors = [NSColor(white: 1, alpha: left).cgColor, NSColor.white.cgColor, NSColor.white.cgColor, NSColor(white: 1, alpha: right).cgColor]
+        fade.locations = [0, NSNumber(value: Double(reach)), NSNumber(value: Double(1 - reach)), 1]
+    }
+
+    override func scrollWheel(with event: NSEvent) {
+        guard sideways, abs(event.scrollingDeltaY) > abs(event.scrollingDeltaX), !event.hasPreciseScrollingDeltas, let document = documentView else {
+            super.scrollWheel(with: event)
+            return
+        }
+        let limit = max(document.frame.width - contentSize.width, 0)
+        let x = min(max(contentView.bounds.origin.x - event.scrollingDeltaY * 12, 0), limit)
+        contentView.scroll(to: CGPoint(x: x, y: 0))
+        reflectScrolledClipView(contentView)
     }
 }

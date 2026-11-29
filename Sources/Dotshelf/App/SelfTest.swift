@@ -16,6 +16,7 @@ enum SelfTest {
         failed = 0
         count = 0
         switch name {
+        case "core": return await CoreSelfTest.run()
         default:
             print("no such check: \(name)")
             return 1
