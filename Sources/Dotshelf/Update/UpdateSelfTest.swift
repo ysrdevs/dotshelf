@@ -326,7 +326,8 @@ enum UpdateSelfTest {
             var why = ""
             if case .failed(let said) = model.phase { why = said }
             SelfTest.check(phases == ["checking", "available", "downloading", "verifying", "failed"], "pressing Install goes through download and check, and stops there (\(phases.joined(separator: ", ")))")
-            SelfTest.check(why == UpdateError.signature.localizedDescription, "the window says why: \(why)")
+            // A development image fails the signature rule; a real release of this same version is refused as not newer.
+            SelfTest.check(why == UpdateError.signature.localizedDescription || why.contains("not newer"), "the window says why: \(why)")
             SelfTest.check(model.waiting && fm.fileExists(atPath: mark.path) && program(installed) == program(own), "the copy is left as it was and the release is still on offer")
             SelfTest.check((heights["failed"] ?? 0) > (heights["available"] ?? .greatestFiniteMagnitude), "the window grows to make room for the reason")
         }
