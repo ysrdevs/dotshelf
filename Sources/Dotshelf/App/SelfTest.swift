@@ -19,6 +19,7 @@ enum SelfTest {
         case "core": return await CoreSelfTest.run()
         case "update": return await UpdateSelfTest.run()
         case "settings": return await SettingsSelfTest.run()
+        case "actions": return await ActionsSelfTest.run()
         default:
             print("no such check: \(name)")
             return 1
