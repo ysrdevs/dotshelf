@@ -20,6 +20,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NotchManager.shared.start()
         ScreenshotWatcher.shared.update()
         Updates.start()
+        // A changed setting reaches the parts that are not asked each time they act.
+        NotificationCenter.default.addObserver(forName: .settingsChanged, object: nil, queue: nil) { _ in
+            MainActor.assumeIsolated {
+                NotchManager.shared.update()
+                ScreenshotWatcher.shared.update()
+            }
+        }
         registerHotKeys()
         ShelfManager.shared.restore()
         if !pendingFiles.isEmpty {
