@@ -26,6 +26,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             ShelfManager.shared.receive(pendingFiles.map { ShelfItem.file($0) })
             pendingFiles = []
         }
+        WelcomeWindow.shared.showIfNeeded()
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -36,6 +37,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Opening the app again while it runs (from Spotlight or the Finder) gives a new shelf.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        // With the menu bar item switched off, this is the way back to Settings.
+        if !Preferences.shared.menuBarIcon { showSettings(); return false }
         ShelfManager.shared.newShelf()
         return false
     }
