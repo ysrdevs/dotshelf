@@ -270,8 +270,10 @@ final class GridView: NSView {
         let point = convert(event.locationInWindow, from: nil)
         dragged = false
         guard let item = item(at: point) else {
-            down = (event, nil, false)
+            down = nil
             if !event.modifierFlags.contains(.command) { selection = [] }
+            // Between the tiles, the field is a handle to move a floating shelf by.
+            if !isStrip { window?.performDrag(with: event) }
             return
         }
         let wasSelected = selection.contains(item.id)

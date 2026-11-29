@@ -50,6 +50,21 @@ final class ShelfPanel: NSPanel {
     override func cancelOperation(_ sender: Any?) {
         controller?.escape()
     }
+
+    // Quick Look asks the window in front who its items come from.
+    override func acceptsPreviewPanelControl(_ panel: QLPreviewPanel!) -> Bool {
+        controller?.hasPreview ?? false
+    }
+
+    override func beginPreviewPanelControl(_ panel: QLPreviewPanel!) {
+        panel.dataSource = controller
+        panel.delegate = controller
+    }
+
+    override func endPreviewPanelControl(_ panel: QLPreviewPanel!) {
+        panel.dataSource = nil
+        panel.delegate = nil
+    }
 }
 
 /// A menu item that runs a closure.
@@ -97,6 +112,7 @@ class ShelfController: NSObject, ShelfHost, NSDraggingSource, NSWindowDelegate, 
     private var observer: NSObjectProtocol?
 
     var shelf: Shelf { store.shelf(shelfID) ?? Shelf() }
+    var hasPreview: Bool { !previewFiles.isEmpty }
 
     init(shelf: Shelf, style: ShelfView.Style = .floating) {
         shelfID = shelf.id
@@ -166,6 +182,8 @@ class ShelfController: NSObject, ShelfHost, NSDraggingSource, NSWindowDelegate, 
 
     /// Keeps a shelf wholly on the screen it is on.
     static func clamp(_ corner: CGPoint, size: CGSize, near point: CGPoint) -> CGPoint {
+        // A check or a picture keeps its shelves far off every screen.
+        if ShelfManager.offScreen { return CGPoint(x: -20_000, y: -20_000) }
         let screen = NSScreen.screens.first { $0.frame.contains(point) } ?? NSScreen.main ?? NSScreen.screens[0]
         let frame = screen.visibleFrame.insetBy(dx: 6, dy: 6)
         let x = min(max(corner.x, frame.minX), max(frame.maxX - size.width, frame.minX))
@@ -529,10 +547,14 @@ class ShelfController: NSObject, ShelfHost, NSDraggingSource, NSWindowDelegate, 
         previewItems = items
         preparePreview()
         guard !previewFiles.isEmpty else { return }
+        // Quick Look belongs to the app in front, so for as long as it shows, that is this one.
         NSApp.activate(ignoringOtherApps: true)
         panel.makeKey()
-        preview.dataSource = self
-        preview.delegate = self
+        preview.updateController()
+        if preview.dataSource !== self {
+            preview.dataSource = self
+            preview.delegate = self
+        }
         preview.reloadData()
         preview.makeKeyAndOrderFront(nil)
     }

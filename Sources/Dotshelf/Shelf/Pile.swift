@@ -160,6 +160,13 @@ final class PileView: NSView {
     var topFrame: CGRect { cards.first?.frame ?? bounds }
 
     override func mouseDown(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        // Beside the pile, the field is a handle to move the shelf by.
+        guard !items.isEmpty, cards.contains(where: { $0.frame.insetBy(dx: -4, dy: -4).contains(point) }) else {
+            down = nil
+            window?.performDrag(with: event)
+            return
+        }
         down = event
         dragged = false
     }
@@ -179,11 +186,9 @@ final class PileView: NSView {
     override func mouseUp(with event: NSEvent) {
         defer { down = nil }
         guard !dragged, down != nil, !items.isEmpty else { return }
-        if event.clickCount == 2, items.count == 1 {
-            host?.open(items)
-        } else if event.clickCount == 1, items.count > 1 {
-            host?.toggleExpanded()
-        }
+        // A double click opens: the one item, or the pile to show what is in it.
+        guard event.clickCount == 2 else { return }
+        if items.count == 1 { host?.open(items) } else { host?.toggleExpanded() }
     }
 
     override func menu(for event: NSEvent) -> NSMenu? {

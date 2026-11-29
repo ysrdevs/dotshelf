@@ -23,14 +23,18 @@ final class ShelfManager {
 
     /// Opens a shelf. With a point it appears there, under the pointer; without, where shelves usually go.
     @discardableResult
-    func newShelf(items: [ShelfItem] = [], at point: CGPoint? = nil, waitingForDrop: Bool = false) -> ShelfController {
+    func newShelf(items: [ShelfItem] = [], at point: CGPoint? = nil, waitingForDrop: Bool = false, inCorner: Bool = false) -> ShelfController {
         let shelf = store.open(items: items)
         let controller = ShelfController(shelf: shelf)
         controller.waitingForDrop = waitingForDrop
         controllers[shelf.id] = controller
-        controller.show(at: point ?? cascade())
+        // In the corner for things that arrive by themselves; otherwise by the pointer.
+        controller.show(at: inCorner ? nil : (point ?? cascade()), animated: !Self.offScreen)
         return controller
     }
+
+    /// Debug: a check or a picture keeps every shelf far from the real screen.
+    static let offScreen = App.scratchHome != nil && App.environment["DOTSHELF_SHOW"] != "1"
 
     /// Where a shelf opened from a menu goes: by the pointer, stepping aside from shelves already there.
     private func cascade() -> CGPoint? {

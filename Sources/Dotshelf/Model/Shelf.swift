@@ -20,7 +20,8 @@ struct ShelfItem: Identifiable, Codable, Equatable {
     var added = Date()
 
     static func file(_ url: URL, owned: Bool = false) -> ShelfItem {
-        let url = url.standardizedFileURL
+        // The Finder sometimes hands over a reference to a file instead of its path.
+        let url = ((url as NSURL).filePathURL ?? url).standardizedFileURL
         return ShelfItem(kind: .file, path: url.path, bookmark: try? url.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil), owned: owned)
     }
 
