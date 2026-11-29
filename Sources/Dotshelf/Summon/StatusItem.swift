@@ -120,6 +120,25 @@ final class StatusItemController: NSObject, NSWindowDelegate, NSMenuDelegate {
         item.keyEquivalentModifierMask = combo.modifiers
     }
 
+    /// A check of the item itself: it puts a real one in the menu bar for a moment, so it is run by hand.
+    static func selfTest() async -> Int {
+        let check = SelfTest.check
+        let controller = StatusItemController.shared
+        controller.update()
+        try? await Task.sleep(nanoseconds: 1_500_000_000)
+        let frame = controller.item?.button?.window?.frame ?? .zero
+        check(controller.item != nil && controller.item?.isVisible == true, "the item is in the menu bar")
+        check(frame.width >= 20 && frame.height >= 20, "it has a place there (\(Int(frame.width)) by \(Int(frame.height)) at \(Int(frame.minX)), \(Int(frame.minY)))")
+        check(controller.item?.button?.image?.isTemplate == true && controller.item?.button?.image?.size == NSSize(width: 18, height: 18), "its picture is a template 18 points square")
+        check(controller.item?.button?.window?.delegate === controller, "drops on it come to the controller")
+        let titles = controller.build().map { $0.isSeparatorItem ? "-" : $0.title }
+        check(titles.first == "New Shelf" && titles.contains("New Shelf from Clipboard") && titles.contains("Settings…") && titles.last == "Quit \(App.name)", "its menu starts with New Shelf and ends with Quit (\(titles.joined(separator: " | ")))")
+        if let item = controller.item { NSStatusBar.system.removeStatusItem(item) }
+        controller.item = nil
+        print(SelfTest.failed == 0 ? "all \(SelfTest.count) checks pass" : "\(SelfTest.failed) of \(SelfTest.count) FAILED")
+        return SelfTest.failed
+    }
+
     // MARK: Drops on the item
 
     func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {

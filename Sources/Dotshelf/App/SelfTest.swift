@@ -17,6 +17,7 @@ enum SelfTest {
         count = 0
         switch name {
         case "core": return await CoreSelfTest.run()
+        case "menubar": return await StatusItemController.selfTest()
         case "update": return await UpdateSelfTest.run()
         case "settings": return await SettingsSelfTest.run()
         case "actions": return await ActionsSelfTest.run()
