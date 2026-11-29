@@ -110,10 +110,69 @@ window. That way it does not depend on how the window server treats the see-thro
 The tray is the same `ShelfView` in a second layout (one row that scrolls sideways) and `NotchController` is a
 `ShelfController`, so everything a shelf can do works there too.
 
+## Actions
+
+Actions are in three layers. `ActionEngine` is plain functions from files to files that throw: nothing in it
+knows about shelves or the main thread, which is why the checks can try every action on files they make
+themselves. `ActionRunner` takes the work off the main thread, holds a word on the shelf's display while it
+runs and flashes the outcome. `Actions` builds the menu and applies results. An action captures its files when
+it starts and, when done, looks its items up again by id on the main thread, so several actions on one shelf
+cannot see it half changed. A result is a new file in a holding folder of its own, added as a held item in
+front of the first original; the originals are then removed in one step, so one Undo brings them all back.
+Rename, Move and Trash are the only actions that touch the user's files; renaming several is all or nothing.
+
+Pictures go through ImageIO only. Resizing uses the thumbnail path, which decodes a JPEG or HEIC at reduced
+size: a 24-megapixel JPEG becomes a 1280-pixel one in 0.07 s without the full bitmap ever existing. Removing
+metadata copies an upright JPEG, PNG or TIFF without decoding it; anything else is drawn upright and encoded
+again. A picture goes into a PDF undecoded. PDF pages that carry their own text give that text exactly; only
+scanned pages are read by Vision. Zip is written by hand on zlib, because shelf items come from different
+folders and each must sit at the top of the archive, which `ditto` and `zip` only do for one folder.
+
+Words on the display are eight characters at most: the compact shelf's display has 51 columns of dots.
+
+## Settings and the welcome card
+
+Settings is a window made when asked for and released when closed, with a toolbar as its tab strip and a
+grouped SwiftUI `Form` for the chosen tab. Every control writes through `Choices.set`, which keeps the value in
+`Preferences`, tells the part of the app that shows it (accent, menu bar item, shortcuts) and posts
+`.settingsChanged`, which the trays and the screenshot watcher follow. The shortcut field lets go of the app's
+own hot keys while it records, so typing the current shortcut records it instead of opening a shelf. Launch at
+login only reads its state from macOS except on a click.
+
+The pad for trying a shake and the welcome card share `DotSign`, a shelf's field of dots made into a sign: the
+words are lit in the field's own dots. The pad feeds a real `ShakeDetector` with the slider's value.
+
+## Updates
+
+Once a day, unless that is switched off, the app asks GitHub for the newest release of `ysrdevs/dotshelf`: one
+request, with nothing about the Mac in it. The first look is twenty seconds after launch; after that one task
+sleeps until the next is due. There is no repeating timer.
+
+Nothing is downloaded until Install and Relaunch is pressed. Then the release's disk image is downloaded and
+has to be the size GitHub gave. It is opened read-only and out of sight, and the app inside is checked by macOS
+against one rule: it is Dotshelf, signed with the developer's Developer ID, and notarized by Apple. Its version
+has to be newer than the one running. It is copied beside the installed app and checked again, the two change
+places in one step, and the new one is opened. Where a download came from is never the reason to trust it.
+
+The notes shown are the release's text up to its `## Install` or `## Checksum` heading. A release needs a tag
+that is a version (`v1.1`) and a `.dmg` with `Dotshelf.app` at its top.
+
+## Icon and packaging
+
+`swift Scripts/make-icon.swift Resources` draws the icon in code and writes `Resources/AppIcon.icns` and
+`docs/icon.png`. Every size is drawn at that size; at 64, 32 and 16 pixels the layout is whole pixels chosen by
+hand, so nothing is a blurred reduction.
+
+`Scripts/package.sh` builds `dist/Dotshelf-<version>.dmg`: a universal build, signed with Developer ID and the
+hardened runtime, notarized and stapled, in a laid-out image that is itself signed, notarized and stapled. The
+app needs no entitlements. The notary profile's name comes from `NOTARY_PROFILE` in the environment, then the
+untracked `Scripts/local.env`. The Finder writes icon names black in Light and white in Dark whatever is behind
+them, so in the image's window the icons sit on a mid grey.
+
 ## Checks and pictures
 
 Nothing in the app can be tried by hand from a script without moving the real pointer, so the checks run inside
-the app and stand in for the hand: `--self-test core` builds shelves in a scratch folder, drops made-up
+the app and stand in for the hand: `--self-test core` (with `actions`, `settings` and `update` beside it) builds shelves in a scratch folder, drops made-up
 pasteboards on real views through a stand-in for a drag, ends drags by calling `finishDrag`, feeds the shake
 detector drawn movements, and walks the tray through its states.
 

@@ -8,7 +8,9 @@ Shake the pointer while you drag something and a small shelf appears under it. D
 
 ## Install
 
-Download the latest disk image from [Releases](https://github.com/ysrdevs/dotshelf/releases/latest), open it and drag Dotshelf to Applications. It is a universal app for Apple silicon and Intel, signed and notarized, and it keeps itself up to date.
+Download the latest disk image from [Releases](https://github.com/ysrdevs/dotshelf/releases/latest), open it and drag Dotshelf to Applications. It is a universal app for Apple silicon and Intel, signed and notarized.
+
+It keeps itself up to date: once a day it asks GitHub which version is the newest and shows what changed when there is a new one. A new version is installed only when you press Install, and only if macOS confirms it is Dotshelf, signed by its developer and notarized by Apple.
 
 ## Asking for a shelf
 
@@ -48,13 +50,19 @@ When a drag starts, the notch grows a small lip that says DROP. Come near and it
 Right-click an item, or use the ··· button, for what can be done with what a shelf holds:
 
 - Compress to a zip
-- Convert and resize images, remove their metadata, stitch them together
+- Convert images to JPEG, PNG, HEIC or TIFF, resize them, remove their location and camera data, stitch them together
 - Make a PDF from images and PDFs
-- Recognize text in images, on this Mac
+- Recognize the text in images and PDFs, on this Mac
 - Copy or move to favourite folders, rename several at once
 - Share, AirDrop, move to the Trash
 
-Results take the place of the items they were made from; your original files are left alone unless the action says otherwise (Rename, Move, Trash).
+A result takes the place of the items it was made from, ⌘Z brings them back, and holding Option keeps both. Your original files are left alone unless the action says otherwise (Rename, Move, Trash).
+
+## Settings
+
+The first time you open Dotshelf a small card shows the three things worth knowing. Settings has a pad to try your shake on: drag about in it and it lights up each time, so the sensitivity can be set by feel. Shortcuts, the dot color, apps to ignore and favourite folders are there too, and every change takes effect at once.
+
+![Settings](docs/settings.png)
 
 ## Privacy
 
