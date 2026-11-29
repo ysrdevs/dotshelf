@@ -11,6 +11,7 @@ import AppKit
 enum DebugTools {
     /// True when this run is a capture or a check, not the app proper.
     static func runIfAsked() -> Bool {
+        if UpdateDebug.runIfAsked() { return true }
         let arguments = CommandLine.arguments
         let wantsTest = arguments.firstIndex(of: "--self-test").flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }
         let capture = App.environment["DOTSHELF_CAPTURE"]

@@ -17,6 +17,7 @@ enum SelfTest {
         count = 0
         switch name {
         case "core": return await CoreSelfTest.run()
+        case "update": return await UpdateSelfTest.run()
         default:
             print("no such check: \(name)")
             return 1
