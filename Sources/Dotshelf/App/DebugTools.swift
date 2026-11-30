@@ -172,13 +172,18 @@ enum Capture {
             context.setFillColor(RGB.white.cg(0.16))
             context.fill(CGRect(x: 0, y: 0, width: size.width, height: bar))
             // A few made-up menu titles and status marks, so it reads as a menu bar.
+            // Only the ones that are clear of the tray: half a title would read as a mistake in the picture.
+            let tray = CGRect(x: size.width / 2 - view.bounds.width / 2, y: 0, width: view.bounds.width, height: view.bounds.height).insetBy(dx: -12, dy: 0)
             context.setFillColor(RGB.white.cg(0.75))
             for (index, width) in [14.0, 46, 28, 30, 34, 44].enumerated() {
-                let x = 18 + [0.0, 30, 92, 136, 182, 232][index]
-                context.addPath(CGPath(roundedRect: CGRect(x: x, y: bar / 2 - 3.5, width: width, height: 7), cornerWidth: 3.5, cornerHeight: 3.5, transform: nil))
+                let title = CGRect(x: 18 + [0.0, 30, 92, 136, 182, 232][index], y: bar / 2 - 3.5, width: width, height: 7)
+                guard !title.intersects(tray) else { continue }
+                context.addPath(CGPath(roundedRect: title, cornerWidth: 3.5, cornerHeight: 3.5, transform: nil))
             }
             for index in 0..<5 {
-                context.addEllipse(in: CGRect(x: size.width - 30 - CGFloat(index) * 26, y: bar / 2 - 6, width: 12, height: 12))
+                let mark = CGRect(x: size.width - 30 - CGFloat(index) * 26, y: bar / 2 - 6, width: 12, height: 12)
+                guard !mark.intersects(tray) else { continue }
+                context.addEllipse(in: mark)
             }
             context.fillPath()
             if place.isReal {

@@ -52,8 +52,11 @@ card takes drops. Everything about a shelf that is not drawing lives in `ShelfCo
 dragging out, the menus, the keys, Quick Look.
 
 **Nothing is drawn per frame.** Dot pictures are bitmaps made once (`Dots`) and handed to layers. The rings that
-travel through the field while something is dragged over it are a radial gradient moving behind a mask of dots,
-animated by the render server. With no shelf doing anything the app runs no timer and uses no CPU: over 45
+spread through the field while something is dragged over it are a radial gradient moving behind a mask of dots,
+animated by the render server. The gradient sits on a square layer, so the rings are circles a fixed distance
+apart whatever the field's shape: on the wide tray of the notch they show as arcs spreading sideways. A ring
+comes up just outside the arrow and grows fainter as it travels, and a round ends exactly where the next
+begins, so the motion repeats without a seam (`Ripple`). With no shelf doing anything the app runs no timer and uses no CPU: over 45
 seconds idle it used 0.00 s of processor time and 28 MB.
 
 The dots of the small display are two points apart so that a dot is a whole pixel on any screen, including
@@ -189,6 +192,7 @@ folder and keeps every window far off screen. They refuse to run without it.
 | `DOTSHELF_NOTCH=off` / `fake` | No tray / pretend every screen has a notch |
 | `DOTSHELF_SCALE=2` | Pictures at that scale whatever the screen |
 | `DOTSHELF_STILL=1` | No motion, so a picture shows the settled state |
+| `DOTSHELF_PHASE=0…1` | How far the rings of a lit field have spread in such a picture |
 | `DOTSHELF_DEMO=<name>` with `DOTSHELF_CAPTURE=<png>` | A picture of a made-up shelf (pile, grid, empty, one, text, link, hover, hover-empty, grid-selected, pinned, notch-lip, notch-open, notch-hover, tab-rest, tab-held …) |
 | `DOTSHELF_BACKDROP=none` | That picture with nothing behind the shelf |
 | `--self-test <name>` | Runs a check and exits |

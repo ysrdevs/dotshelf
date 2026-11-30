@@ -189,7 +189,33 @@ enum CoreSelfTest {
         check(one.view.draggingEntered(drag) == .copy && one.view.displayedWords == "DROP" && one.view.field.hovering, "a drag over the shelf lights the field and says DROP")
         one.view.draggingExited(drag)
         check(one.view.displayedWords == "EMPTY" && !one.view.field.hovering, "and stops when the drag leaves")
+        if !DotField.still {
+            // Motion needs a window that is really there. It is far off every screen.
+            one.panel.orderFrontRegardless()
+            one.view.layoutSubtreeIfNeeded()
+        }
         _ = one.view.draggingEntered(drag)
+        if !DotField.still {
+            // Only when motion is on: the render server took the rings and has them somewhere new by now.
+            RunLoop.current.run(until: Date().addingTimeInterval(0.25))
+            let first = one.view.field.debugRingPlaces ?? []
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+            let second = one.view.field.debugRingPlaces ?? []
+            check(one.view.field.debugSpreading && first.count > 4 && first.count == second.count && first != second, "the rings of a lit field are moving")
+        }
+        // The rings themselves: circles a fixed distance apart, whatever the field's shape.
+        for size in [CGSize(width: 204, height: 150), CGSize(width: 458, height: 126)] {
+            let ripple = Ripple(size: size)
+            let corner = Double(hypot(size.width, size.height) / 2)
+            let places = { (phase: CGFloat) in ripple.locations(phase).map(\.doubleValue) }
+            let rising = [0, 0.35, 0.7, 1].allSatisfy { phase in zip(places(phase), places(phase).dropFirst()).allSatisfy { $0 <= $1 } && places(phase).allSatisfy { (0...1).contains($0) } }
+            check(rising && places(0).count == ripple.count * 3 + 2 && ripple.colors(0, Look.accent).count == places(0).count, "a \(Int(size.width)) wide field has \(ripple.count) rings in order, with a colour for each stop")
+            // The end of a round is the start of the next: each ring is where the one outside it was.
+            let seamless = (0..<ripple.count - 1).allSatisfy { abs(ripple.radius($0, 1) - ripple.radius($0 + 1, 0)) < 0.001 && abs(Ripple.strength(CGFloat($0) + 1) - Ripple.strength(CGFloat($0 + 1))) < 0.001 }
+            check(seamless && Ripple.strength(0) == 0 && Double(ripple.radius(ripple.count - 1, 1) - Ripple.half) >= corner, "a round of rings ends where the next begins: a new ring comes up from nothing and the last is past the corners")
+            let arrow = hypot(CGFloat(Dots.dropGlyph[0].count), CGFloat(Dots.dropGlyph.count)) * Look.fieldPitch / 2
+            check(ripple.radius(0, 0.35) - Ripple.half >= arrow, "a ring is clear of the arrow by the time it is at its brightest")
+        }
         check(one.view.performDragOperation(drag) && one.shelf.items.count == 3 && one.view.displayedWords == "+3" && !one.view.field.hovering, "dropping adds the files and says how many")
         check(one.view.performDragOperation(drag) && one.shelf.items.count == 3 && one.view.displayedWords == "HAVE IT", "dropping the same files again adds nothing and says so")
         let emptyDrag = FakeDrag(board(), window: one.panel)
