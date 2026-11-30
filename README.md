@@ -2,7 +2,7 @@
 
 A shelf for whatever you are dragging. Free and open source, for macOS 14 or later.
 
-[dotshelf.vercel.app](https://dotshelf.vercel.app)
+[dotshelf.app](https://dotshelf.app)
 
 Shake the pointer while you drag something and a small shelf appears under it. Drop things on it, go where you were going, and drag them out again.
 
