@@ -383,7 +383,7 @@ func drawBackground(_ ctx: CGContext) {
         x += widths[index] + gap
     }
     drawText("Files, pictures, text and links · Free and open source", at: CGPoint(x: margin, y: legendY + 19), font: font(10.5, .regular), color: color(0x74767B), kern: 0, in: ctx)
-    drawText("Apple silicon and Intel · macOS 14 or later", at: CGPoint(x: size.width - margin, y: legendY + 19), font: font(10.5, .regular), color: color(0x74767B), kern: 0, trailing: true, in: ctx)
+    drawText("Apple silicon · macOS 14 or later", at: CGPoint(x: size.width - margin, y: legendY + 19), font: font(10.5, .regular), color: color(0x74767B), kern: 0, trailing: true, in: ctx)
 }
 
 func write(_ image: CGImage, _ name: String) {

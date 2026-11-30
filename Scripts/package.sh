@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Builds dist/Dotshelf-<version>.dmg for other Macs: a universal app signed with Developer ID and the hardened
+# Builds dist/Dotshelf-<version>.dmg for other Macs: an Apple silicon app signed with Developer ID and the hardened
 # runtime, in a laid-out install image, notarized by Apple and stapled.
 #
 # Usage: Scripts/package.sh [--skip-notarize]
@@ -99,13 +99,13 @@ notarize() {
 rm -rf "$WORK"
 mkdir -p "$WORK"
 
-echo "▸ swift build (release, Apple silicon + Intel)"
-swift build -c release --arch arm64 --arch x86_64 --package-path "$ROOT" 2>&1 | grep -E "error|warning: unre|Build complete" || true
-BIN_DIR="$(swift build -c release --arch arm64 --arch x86_64 --package-path "$ROOT" --show-bin-path)"
+# Apple silicon only, whatever Mac this runs on. Version 1.0 was the last that also ran on Intel.
+echo "▸ swift build (release, Apple silicon)"
+swift build -c release --arch arm64 --package-path "$ROOT" 2>&1 | grep -E "error|warning: unre|Build complete" || true
+BIN_DIR="$(swift build -c release --arch arm64 --package-path "$ROOT" --show-bin-path)"
 [ -x "$BIN_DIR/$PRODUCT" ] || die "build failed"
 ARCHS="$(lipo -archs "$BIN_DIR/$PRODUCT")"
-case "$ARCHS" in *arm64*) ;; *) die "the program has no Apple silicon half ($ARCHS)" ;; esac
-case "$ARCHS" in *x86_64*) ;; *) die "the program has no Intel half ($ARCHS)" ;; esac
+[ "$ARCHS" = "arm64" ] || die "the program is not Apple silicon only ($ARCHS)"
 
 # One program, the Info.plist and the icon.
 assemble_bundle "$APP" "$BIN_DIR"

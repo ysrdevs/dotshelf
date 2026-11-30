@@ -166,9 +166,9 @@ that is a version (`v1.1`) and a `.dmg` with `Dotshelf.app` at its top.
 `docs/icon.png`. Every size is drawn at that size; at 64, 32 and 16 pixels the layout is whole pixels chosen by
 hand, so nothing is a blurred reduction.
 
-`Scripts/package.sh` builds `dist/Dotshelf-<version>.dmg`: a universal build, signed with Developer ID and the
-hardened runtime, notarized and stapled, in a laid-out image that is itself signed, notarized and stapled. The
-app needs no entitlements. The notary profile's name comes from `NOTARY_PROFILE` in the environment, then the
+`Scripts/package.sh` builds `dist/Dotshelf-<version>.dmg`: an Apple silicon build (1.0 was the last that also ran
+on Intel), signed with Developer ID and the hardened runtime, notarized and stapled, in a laid-out image that is
+itself signed, notarized and stapled. The app needs no entitlements. The notary profile's name comes from `NOTARY_PROFILE` in the environment, then the
 untracked `Scripts/local.env`. The Finder writes icon names black in Light and white in Dark whatever is behind
 them, so in the image's window the icons sit on a mid grey.
 

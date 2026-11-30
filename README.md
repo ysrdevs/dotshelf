@@ -1,6 +1,6 @@
 # Dotshelf
 
-A shelf for whatever you are dragging. Free and open source, for macOS 14 or later.
+A shelf for whatever you are dragging. Free and open source, for macOS 14 or later on Apple silicon.
 
 [dotshelf.app](https://dotshelf.app)
 
@@ -10,7 +10,7 @@ Shake the pointer while you drag something and a small shelf appears under it. D
 
 ## Install
 
-Download the latest disk image from [Releases](https://github.com/ysrdevs/dotshelf/releases/latest), open it and drag Dotshelf to Applications. It is a universal app for Apple silicon and Intel, signed and notarized.
+Download the latest disk image from [Releases](https://github.com/ysrdevs/dotshelf/releases/latest), open it and drag Dotshelf to Applications. It is for Macs with Apple silicon, signed and notarized. Version 1.0 was the last that also ran on Intel Macs.
 
 It keeps itself up to date: once a day it asks GitHub which version is the newest and shows what changed when there is a new one. A new version is installed only when you press Install, and only if macOS confirms it is Dotshelf, signed by its developer and notarized by Apple.
 
