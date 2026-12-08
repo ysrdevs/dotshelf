@@ -34,13 +34,22 @@ final class ShelfStore {
         var notch: Shelf
     }
 
-    private init() {
+    init() {
         try? FileManager.default.createDirectory(at: holding, withIntermediateDirectories: true)
         if let data = try? Data(contentsOf: file), let saved = try? JSONDecoder().decode(Saved.self, from: data) {
-            shelves = saved.shelves
-            recent = saved.recent
-            notch = saved.notch
+            var upgraded = false
+            func restore(_ savedShelf: Shelf) -> Shelf {
+                var shelf = savedShelf
+                for index in shelf.items.indices {
+                    if shelf.items[index].upgradeBookmark() { upgraded = true }
+                }
+                return shelf
+            }
+            shelves = saved.shelves.map(restore)
+            recent = saved.recent.map(restore)
+            notch = restore(saved.notch)
             notch.place = .notch
+            if upgraded { saveNow() }
         }
         sweepHolding()
     }

@@ -19,10 +19,25 @@ struct ShelfItem: Identifiable, Codable, Equatable {
     var owned = false
     var added = Date()
 
+    private static let identityKeys: Set<URLResourceKey> = [.fileIdentifierKey, .volumeUUIDStringKey, .volumeSupportsPersistentIDsKey]
+
+    /// Upgrades a saved bookmark only while its original can still be identified.
+    mutating func upgradeBookmark() -> Bool {
+        guard let bookmark,
+              let saved = NSURL.resourceValues(forKeys: Array(Self.identityKeys), fromBookmarkData: bookmark),
+              saved[.volumeSupportsPersistentIDsKey] as? Bool == true, saved[.fileIdentifierKey] == nil,
+              let url = fileURL, let updated = Self.file(url).bookmark,
+              (NSURL.resourceValues(forKeys: [.fileIdentifierKey], fromBookmarkData: updated)?[.fileIdentifierKey] as? NSNumber) != nil else { return false }
+        self.bookmark = updated
+        path = url.standardizedFileURL.path
+        return true
+    }
+
     static func file(_ url: URL, owned: Bool = false) -> ShelfItem {
         // The Finder sometimes hands over a reference to a file instead of its path.
         let url = ((url as NSURL).filePathURL ?? url).standardizedFileURL
-        return ShelfItem(kind: .file, path: url.path, bookmark: try? url.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil), owned: owned)
+        let bookmark = try? url.bookmarkData(options: [], includingResourceValuesForKeys: identityKeys, relativeTo: nil)
+        return ShelfItem(kind: .file, path: url.path, bookmark: bookmark, owned: owned)
     }
 
     static func text(_ text: String) -> ShelfItem {
@@ -37,12 +52,32 @@ struct ShelfItem: Identifiable, Codable, Equatable {
     /// The file, where it is now. Nil for text and links, and for a file that is gone.
     var fileURL: URL? {
         guard kind == .file, let path else { return nil }
-        if FileManager.default.fileExists(atPath: path) { return URL(fileURLWithPath: path) }
-        guard let bookmark else { return nil }
+        guard let bookmark else {
+            return FileManager.default.fileExists(atPath: path) ? URL(fileURLWithPath: path) : nil
+        }
         var stale = false
         guard let found = try? URL(resolvingBookmarkData: bookmark, options: [.withoutUI, .withoutMounting], relativeTo: nil, bookmarkDataIsStale: &stale),
               FileManager.default.fileExists(atPath: found.path) else { return nil }
-        return found
+        let saved = NSURL.resourceValues(forKeys: Array(Self.identityKeys), fromBookmarkData: bookmark)
+        guard saved?[.volumeSupportsPersistentIDsKey] as? Bool == true,
+              let number = (saved?[.fileIdentifierKey] as? NSNumber)?.uint64Value,
+              let volume = saved?[.volumeUUIDStringKey] as? String else {
+            // A stale bookmark without a persistent file ID can resolve to a replacement anywhere.
+            return stale ? nil : found.standardizedFileURL
+        }
+        let current = try? found.resourceValues(forKeys: Self.identityKeys)
+        guard current?.volumeUUIDString == volume else { return nil }
+        if current?.fileIdentifier == number { return found.standardizedFileURL }
+
+        // Foundation can resolve to a different file at the old path. Ask this volume for the original by ID.
+        var filesystem = statfs()
+        var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN))
+        guard statfs(found.path, &filesystem) == 0,
+              fsgetpath(&buffer, buffer.count, &filesystem.f_fsid, number) > 0 else { return nil }
+        let original = URL(fileURLWithPath: FileManager.default.string(withFileSystemRepresentation: buffer, length: strlen(buffer)))
+        let originalValues = try? original.resourceValues(forKeys: Self.identityKeys)
+        guard originalValues?.fileIdentifier == number, originalValues?.volumeUUIDString == volume else { return nil }
+        return original.standardizedFileURL
     }
 
     var linkURL: URL? {
@@ -117,7 +152,9 @@ struct ShelfItem: Identifiable, Codable, Equatable {
     func sameThing(as other: ShelfItem) -> Bool {
         guard kind == other.kind else { return false }
         switch kind {
-        case .file: return (fileURL?.path ?? path) == (other.fileURL?.path ?? other.path)
+        case .file:
+            if let fileURL { return fileURL.path == other.fileURL?.path }
+            return other.fileURL == nil && path == other.path && bookmark == other.bookmark
         case .text, .link: return text == other.text
         }
     }
